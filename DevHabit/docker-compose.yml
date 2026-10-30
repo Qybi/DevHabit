@@ -1,0 +1,10 @@
+services:
+  devhabit.api:
+    image: ${DOCKER_REGISTRY-}devhabitapi
+    container_name: DevHabit.Api
+    build:
+      context: .
+      dockerfile: src/DevHabit.Api/Dockerfile
+    ports:
+      - 5201:5201
+      - 5202:5202
