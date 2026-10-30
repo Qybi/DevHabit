@@ -8,6 +8,9 @@ services:
     ports:
       - 5201:5201
       - 5202:5202
+    environment:
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://devhabit.aspire-dashboard:18889
+      - OTEL_EXPORTER_OTLP_PROTOCOL=grpc
   
   devhabit.database:
     image: postgres:18
