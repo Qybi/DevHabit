@@ -1,0 +1,6 @@
+﻿namespace DevHabit.Api.Database;
+
+public static class Schemas
+{
+    public const string DevHabit = "dev_habit";
+}

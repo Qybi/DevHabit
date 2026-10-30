@@ -1,3 +1,6 @@
+using DevHabit.Api.Database;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Newtonsoft.Json.Serialization;
 using OpenTelemetry;
 using OpenTelemetry.Metrics;
@@ -15,6 +18,16 @@ builder.Services.AddControllers(options =>
 .AddXmlSerializerFormatters();
 
 builder.Services.AddOpenApi();
+
+builder.Services.AddDbContext<ApplicationDbContext>(options =>
+{
+    options
+        .UseNpgsql(
+            builder.Configuration.GetConnectionString("Database"),
+            npgsqlOptions => npgsqlOptions.MigrationsHistoryTable(HistoryRepository.DefaultTableName, Schemas.DevHabit)
+        )
+        .UseSnakeCaseNamingConvention();
+});
 
 builder.Services.AddOpenTelemetry()
     .ConfigureResource(r => r.AddService(builder.Environment.ApplicationName))
