@@ -3,6 +3,7 @@ using DevHabit.Api.Extensions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Newtonsoft.Json.Serialization;
+using Npgsql;
 using OpenTelemetry;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
@@ -35,6 +36,7 @@ builder.Services.AddOpenTelemetry()
     .WithTracing(tracing => tracing
         .AddHttpClientInstrumentation()
         .AddAspNetCoreInstrumentation()
+        .AddNpgsql()
     )
     .WithMetrics(metrics => metrics
         .AddHttpClientInstrumentation()
