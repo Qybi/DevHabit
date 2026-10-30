@@ -1,0 +1,44 @@
+name: Build
+
+on:
+  push:
+    tags:
+      - 'r-[0-9]+.[0-9]+.[0-9]+'          # r-X.X.X
+      - 'r-[0-9]+.[0-9]+.[0-9]+.[0-9]+'   # r-X.X.X.X (hotfix)
+
+env:
+  DOTNET_VERSION: '10.0.x'
+  SOLUTION_PATH: DevHabit/DevHabit.slnx
+  API_PROJECT_PATH: DevHabit/src/DevHabit.Api/DevHabit.Api.csproj
+  PUBLISH_DIR: ./publish
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Restore
+        run: dotnet restore ${{ env.SOLUTION_PATH }}
+
+      - name: Build
+        run: dotnet build ${{ env.SOLUTION_PATH }} --configuration Release --no-restore
+
+      - name: Test
+        run: dotnet test ${{ env.SOLUTION_PATH }} --configuration Release --no-restore --no-build --verbosity normal
+
+      - name: Publish
+        run: dotnet publish ${{ env.API_PROJECT_PATH }} --configuration Release --no-restore --no-build --output ${{ env.PUBLISH_DIR }}
+
+      # - name: Upload artifact
+      #   uses: actions/upload-artifact@v5
+      #   with:
+      #     name: devhabit-api-${{ github.ref_name }}
+      #     path: ${{ env.PUBLISH_DIR }}
