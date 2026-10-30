@@ -8,3 +8,35 @@ services:
     ports:
       - 5201:5201
       - 5202:5202
+  
+  devhabit.database:
+    image: postgres:18
+    container_name: DevHabit.Postgres
+    environment:
+      - POSTGRES_DB=devhabit
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=postgres
+    volumes:
+      - ./.containers/db:/var/lib/postgresql
+    ports:
+      - 5442:5432
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d devhabit"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  devhabit.pgadmin:
+    image: dpage/pgadmin4:latest
+    container_name: DevHabit.PgAdmin
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@devhabit.com
+      PGADMIN_DEFAULT_PASSWORD: admin
+    volumes:
+      - ./.containers/pgadmin:/var/lib/pgadmin
+      - ./pgadmin/servers.json:/pgadmin4/servers.json:ro
+    ports:
+      - 5050:80
+    depends_on:
+      devhabit.database:
+        condition: service_healthy

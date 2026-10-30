@@ -1,0 +1,13 @@
+{
+  "Servers": {
+    "1": {
+      "Name": "DevHabit",
+      "Group": "Servers",
+      "Host": "devhabit.database",
+      "Port": 5432,
+      "MaintenanceDB": "devhabit",
+      "Username": "postgres",
+      "SSLMode": "prefer"
+    }
+  }
+}
