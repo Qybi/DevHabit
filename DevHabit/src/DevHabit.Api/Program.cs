@@ -13,6 +13,7 @@ using OpenTelemetry;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
+using Scrima.OData.AspNetCore;
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
@@ -34,7 +35,17 @@ builder.Services.AddProblemDetails(options =>
     };
 });
 builder.Services.AddExceptionHandler<ValidationExceptionHandler>();
+builder.Services.AddExceptionHandler<ODataQueryExceptionHandler>();
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
+
+// Scrima: binds ODataQuery<T> ($filter, $orderby, $top, $skip, $count, $search)
+builder.Services.AddODataQuery(options =>
+{
+    options.DefaultTop = 10;
+    options.MaxTop = 100;
+    // pagination metadata needs the total count: compute it as if $count=true were always passed
+    options.AlwaysShowCount = true;
+});
 
 builder.Services.AddOpenApi();
 

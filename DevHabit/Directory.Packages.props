@@ -18,6 +18,9 @@
     <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.19.1" />
     <PackageVersion Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.19.0" />
     <PackageVersion Include="OpenTelemetry.Instrumentation.Http" Version="1.19.0" />
+    <!-- Scrima (OData query parsing for TagsController) -->
+    <PackageVersion Include="Scrima.EntityFrameworkCore" Version="10.0.100" />
+    <PackageVersion Include="Scrima.OData.AspNetCore" Version="3.0.1" />
     <PackageVersion Include="SonarAnalyzer.CSharp" Version="10.30.0.144632" />
     <PackageVersion Include="System.Linq.Dynamic.Core" Version="1.7.4" />
   </ItemGroup>
