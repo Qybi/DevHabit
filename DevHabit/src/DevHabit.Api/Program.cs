@@ -69,6 +69,7 @@ builder.Services.AddOpenTelemetry()
     .WithMetrics(metrics => metrics
         .AddHttpClientInstrumentation()
         .AddAspNetCoreInstrumentation()
+        .AddRuntimeInstrumentation()
     )
     .UseOtlpExporter();
 
