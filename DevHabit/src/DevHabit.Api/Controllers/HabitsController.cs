@@ -72,7 +72,7 @@ public sealed class HabitsController(ApplicationDbContext dbContext, LinkService
             .Take(query.PageSize)
             .ToListAsync();
 
-        bool includeLinks = query.Accept == CustomMediaTypeNames.Application.HateoasJson;
+        bool includeLinks = CustomMediaTypeNames.IsHateoas(query.Accept);
         var paginationResult = new PaginationResult<ExpandoObject>
         {
             Items = dataShapingService.ShapeCollectionData(
@@ -120,14 +120,12 @@ public sealed class HabitsController(ApplicationDbContext dbContext, LinkService
 
         ExpandoObject shapedHabitDto = dataShapingService.ShapeData(habit, fields);
 
-        if (accept != CustomMediaTypeNames.Application.HateoasJson)
+        if (CustomMediaTypeNames.IsHateoas(accept))
         {
-            return Ok(shapedHabitDto);
-        }
+            List<LinkDto> links = CreateLinksForHabit(id, fields);
 
-        // ==== HATEOAS =====
-        List<LinkDto> links = CreateLinksForHabit(id, fields);
-        shapedHabitDto.TryAdd("links", links);
+            shapedHabitDto.TryAdd("links", links);
+        }
 
         return Ok(shapedHabitDto);
     }
