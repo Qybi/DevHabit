@@ -10,7 +10,6 @@ using FluentValidation;
 using Microsoft.AspNetCore.JsonPatch;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using static Microsoft.EntityFrameworkCore.DbLoggerCategory;
 
 namespace DevHabit.Api.Controllers;
 
@@ -46,15 +45,16 @@ public sealed class HabitsController(ApplicationDbContext dbContext) : Controlle
                 detail: $"The provided data shaping fields aren't valid: '{query.Fields}'");
         }
 
-        query.Search ??= query.Search?.Trim().ToLowerInvariant();
+        query.Search = query.Search?.Trim();
+        string? searchPattern = string.IsNullOrEmpty(query.Search) ? null : $"%{query.Search}%";
 
         SortMapping[] sortMappings = sortMappingProvider.GetMappings<HabitDto, Habit>();
 
         IQueryable<HabitDto> habitsQuery = dbContext
             .Habits
-            .Where(h => query.Search == null ||
-                        h.Name.Contains(query.Search, StringComparison.InvariantCultureIgnoreCase) ||
-                        h.Description != null && h.Description.Contains(query.Search, StringComparison.InvariantCultureIgnoreCase))
+            .Where(h => searchPattern == null ||
+                        EF.Functions.ILike(h.Name, searchPattern) ||
+                        h.Description != null && EF.Functions.ILike(h.Description, searchPattern))
             .Where(h => query.Type == null || h.Type == query.Type)
             .Where(h => query.Status == null || h.Status == query.Status)
             .ApplySort(query.Sort, sortMappings)
