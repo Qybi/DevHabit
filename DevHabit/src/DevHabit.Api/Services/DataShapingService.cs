@@ -1,6 +1,7 @@
 ﻿using System.Collections.Concurrent;
 using System.Dynamic;
 using System.Reflection;
+using DevHabit.Api.DTO.Common;
 
 namespace DevHabit.Api.Services;
 
@@ -66,7 +67,11 @@ public sealed class DataShapingService
     /// <param name="fields">Comma-separated property names, case-insensitive; null/empty means all properties.</param>
     /// <returns>One ExpandoObject per item, in the same order as <paramref name="entities"/>.</returns>
     /// <remarks>Unknown field names are silently skipped: call <see cref="Validate{T}"/> first to answer with a 400.</remarks>
-    public List<ExpandoObject> ShapeCollectionData<T>(IEnumerable<T> entities, string? fields)
+    /// <remarks>
+    ///     Links factory was added to support HATEOAS in GetCollection API, since we do not have a reliable way to pass the Id to the link factory otherwise, 
+    ///     due to data shaping possible removal of the Id property.
+    /// </remarks>
+    public List<ExpandoObject> ShapeCollectionData<T>(IEnumerable<T> entities, string? fields, Func<T, List<LinkDto>>? linksFactory = null)
     {
         // Same parsing as ShapeData
         HashSet<string> fieldsSet = fields?
@@ -95,6 +100,15 @@ public sealed class DataShapingService
             foreach (PropertyInfo propertyInfo in propertyInfos)
             {
                 shapedObject[propertyInfo.Name] = propertyInfo.GetValue(entity);
+            }
+
+            if (linksFactory is not null)
+            {
+                List<LinkDto> links = linksFactory(entity);
+                if (links != null)
+                {
+                    shapedObject["links"] = links;
+                }
             }
 
             shapedObjects.Add((ExpandoObject)shapedObject);
