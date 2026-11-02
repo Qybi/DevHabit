@@ -1,5 +1,6 @@
 ﻿using System.Dynamic;
 using DevHabit.Api.Database;
+using DevHabit.Api.DTO.Common;
 using DevHabit.Api.DTO.Habits;
 using DevHabit.Api.DTOs.Common;
 using DevHabit.Api.DTOs.Habits;
@@ -15,7 +16,7 @@ namespace DevHabit.Api.Controllers;
 
 [ApiController]
 [Route("habits")]
-public sealed class HabitsController(ApplicationDbContext dbContext) : ControllerBase
+public sealed class HabitsController(ApplicationDbContext dbContext, LinkService linkService) : ControllerBase
 {
     /// <summary>
     /// Custom query parameters + System.Linq.Dynamic.Core sorting.
@@ -27,7 +28,7 @@ public sealed class HabitsController(ApplicationDbContext dbContext) : Controlle
     /// </summary>
     [HttpGet]
     public async Task<IActionResult> GetHabits(
-        [FromQuery] HabitsQueryParameters query,
+        HabitsQueryParameters query,
         SortMappingProvider sortMappingProvider,
         DataShapingService dataShapingService)
     {
@@ -67,13 +68,22 @@ public sealed class HabitsController(ApplicationDbContext dbContext) : Controlle
             .Take(query.PageSize)
             .ToListAsync();
 
+        bool includeLinks = query.Accept == CustomMediaTypeNames.Application.HateoasJson;
         var paginationResult = new PaginationResult<ExpandoObject>
         {
-            Items = dataShapingService.ShapeCollectionData(habits, query.Fields),
+            Items = dataShapingService.ShapeCollectionData(
+                habits, 
+                query.Fields, 
+                includeLinks ? h => CreateLinksForHabit(h.Id, query.Fields) : null),
             Page = query.Page,
             PageSize = query.PageSize,
-            TotalCount = totalCount
+            TotalCount = totalCount,
         };
+
+        if (includeLinks)
+        {
+            paginationResult.Links = CreateLinksForHabit(query, paginationResult.HasNextPage, paginationResult.HasPreviousPage);
+        }
 
         return Ok(paginationResult);
     }
@@ -81,6 +91,8 @@ public sealed class HabitsController(ApplicationDbContext dbContext) : Controlle
     [HttpGet("{id}")]
     public async Task<IActionResult> GetHabit(
         string id,
+        [FromHeader(Name = "Accept")]
+        string? accept,
         string? fields,
         DataShapingService dataShapingService)
     {
@@ -104,10 +116,20 @@ public sealed class HabitsController(ApplicationDbContext dbContext) : Controlle
 
         ExpandoObject shapedHabitDto = dataShapingService.ShapeData(habit, fields);
 
+        if (accept != CustomMediaTypeNames.Application.HateoasJson)
+        {
+            return Ok(shapedHabitDto);
+        }
+
+        // ==== HATEOAS =====
+        List<LinkDto> links = CreateLinksForHabit(id, fields);
+        shapedHabitDto.TryAdd("links", links);
+
         return Ok(shapedHabitDto);
     }
 
     [HttpPost]
+    [Consumes("application/json")]
     public async Task<ActionResult<HabitDto>> CreateHabit(
         CreateHabitDto createHabitDto,
         IValidator<CreateHabitDto> validator)
@@ -121,6 +143,7 @@ public sealed class HabitsController(ApplicationDbContext dbContext) : Controlle
         await dbContext.SaveChangesAsync();
 
         HabitDto habitDto = habit.ToDto();
+        habitDto.Links = CreateLinksForHabit(habit.Id, null);
 
         return CreatedAtAction(nameof(GetHabit), new { id = habitDto.Id }, habitDto);
     }
@@ -186,4 +209,67 @@ public sealed class HabitsController(ApplicationDbContext dbContext) : Controlle
 
         return NoContent();
     }
+
+    #region private helper methods
+    private List<LinkDto> CreateLinksForHabit(HabitsQueryParameters parameters, bool hasNextPage, bool hasPreviousPage)
+    {
+        List<LinkDto> links =
+        [
+            linkService.Create(nameof(GetHabits), "self", HttpMethods.Get, new
+            {
+                page = parameters.Page,
+                pageSize = parameters.PageSize,
+                fields = parameters.Fields,
+                q = parameters.Search,
+                sort = parameters.Sort,
+                type = parameters.Type,
+                status = parameters.Status
+            }),
+            linkService.Create(nameof(CreateHabit), "create", HttpMethods.Post)
+        ];
+
+        if (hasNextPage)
+        {
+            links.Add(linkService.Create(nameof(GetHabits), "next-page", HttpMethods.Get, new
+            {
+                page = parameters.Page + 1,
+                pageSize = parameters.PageSize,
+                fields = parameters.Fields,
+                q = parameters.Search,
+                sort = parameters.Sort,
+                type = parameters.Type,
+                status = parameters.Status
+            }));
+        }
+
+        if (hasPreviousPage)
+        {
+            links.Add(linkService.Create(nameof(GetHabits), "previous-page", HttpMethods.Get, new
+            {
+                page = parameters.Page - 1,
+                pageSize = parameters.PageSize,
+                fields = parameters.Fields,
+                q = parameters.Search,
+                sort = parameters.Sort,
+                type = parameters.Type,
+                status = parameters.Status
+            }));
+        }
+
+        return links;
+    }
+    private List<LinkDto> CreateLinksForHabit(string id, string? fields)
+    {
+        List<LinkDto> links = [
+                    linkService.Create(nameof(GetHabit), "self", HttpMethods.Get, new { id, fields }),
+            linkService.Create(nameof(UpdateHabit), "update", HttpMethods.Put, new { id }),
+            linkService.Create(nameof(PatchHabit), "partial-update", HttpMethods.Patch, new { id }),
+            linkService.Create(nameof(DeleteHabit), "delete", HttpMethods.Delete, new { id }),
+            linkService.Create(nameof(HabitTagsController.UpsertHabitTags), "upsert-tags", HttpMethods.Put, new { habitId = id }, HabitTagsController.Name),
+        ];
+
+        return links;
+    }
+
+    #endregion
 }
