@@ -1,4 +1,5 @@
-﻿using DevHabit.Api.Database;
+﻿using Asp.Versioning;
+using DevHabit.Api.Database;
 using DevHabit.Api.DTOs.Habits;
 using DevHabit.Api.Entities;
 using DevHabit.Api.Middleware;
@@ -21,7 +22,7 @@ namespace DevHabit.Api;
 
 public static class DependencyInjection
 {
-    public static WebApplicationBuilder AddControllers(this WebApplicationBuilder builder)
+    public static WebApplicationBuilder AddApiServices(this WebApplicationBuilder builder)
     {
         builder.Services
             .AddControllers(options =>
@@ -37,6 +38,27 @@ public static class DependencyInjection
 
             formatter.SupportedMediaTypes.Add(CustomMediaTypeNames.Application.HateoasJson);
         });
+
+        builder.Services
+            .AddApiVersioning(options =>
+            {
+                options.DefaultApiVersion = new ApiVersion(1.0);
+                options.AssumeDefaultVersionWhenUnspecified = true;
+                options.ReportApiVersions = true;
+                options.ApiVersionSelector = new DefaultApiVersionSelector(options);
+
+                // defines the versioning strategy:
+                // - new UrlSegmentApiVersionReader() => /api/v1/habits
+                // - new QueryStringApiVersionReader("api-version") => /api/habits?api-version=1.0
+                // - new HeaderApiVersionReader("x-api-version") => x-api-version: 1.0
+                // - new MediaTypeApiVersionReader("v") => Accept: application/json; v=1.0
+                options.ApiVersionReader = ApiVersionReader.Combine(
+                    new MediaTypeApiVersionReader(),
+                    new MediaTypeApiVersionReaderBuilder()
+                        .Template("application/vnd.dev-habit.hateoas.{version}+json")
+                        .Build());
+            })
+            .AddMvc();
 
         builder.Services.AddOpenApi();
 

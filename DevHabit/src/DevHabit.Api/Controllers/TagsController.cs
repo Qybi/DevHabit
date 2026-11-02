@@ -1,4 +1,5 @@
 ﻿using System.Dynamic;
+using Asp.Versioning;
 using DevHabit.Api.Database;
 using DevHabit.Api.DTOs.Common;
 using DevHabit.Api.DTOs.Habits;
@@ -18,6 +19,7 @@ namespace DevHabit.Api.Controllers;
 
 [ApiController]
 [Route("tags")]
+[ApiVersion(1.0)]
 public sealed class TagsController(ApplicationDbContext dbContext) : ControllerBase
 {
     /// <summary>

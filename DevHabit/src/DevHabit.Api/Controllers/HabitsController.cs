@@ -1,4 +1,5 @@
 ﻿using System.Dynamic;
+using Asp.Versioning;
 using DevHabit.Api.Database;
 using DevHabit.Api.DTO.Common;
 using DevHabit.Api.DTO.Habits;
@@ -16,6 +17,9 @@ namespace DevHabit.Api.Controllers;
 
 [ApiController]
 [Route("habits")]
+//[Route("v{version:apiVersion}/habits")] // route versioning using Asp.Versioning 
+[ApiVersion(1.0)]
+[ApiVersion(2.0)]
 public sealed class HabitsController(ApplicationDbContext dbContext, LinkService linkService) : ControllerBase
 {
     /// <summary>
