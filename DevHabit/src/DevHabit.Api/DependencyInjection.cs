@@ -34,7 +34,7 @@ public static class DependencyInjection
         return builder;
     }
 
-    public static WebApplicationBuilder AddErroHandling(this WebApplicationBuilder builder)
+    public static WebApplicationBuilder AddErrorHandling(this WebApplicationBuilder builder)
     {
 
         builder.Services.AddProblemDetails(options =>

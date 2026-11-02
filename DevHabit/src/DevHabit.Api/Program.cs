@@ -5,7 +5,7 @@ WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
 builder
     .AddControllers()
-    .AddErroHandling()
+    .AddErrorHandling()
     .AddODataQuerying()
     .AddDatabase()
     .AddOpenTelemetry()
