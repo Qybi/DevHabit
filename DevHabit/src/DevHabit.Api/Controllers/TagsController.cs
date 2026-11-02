@@ -1,8 +1,10 @@
-﻿using DevHabit.Api.Database;
+﻿using System.Dynamic;
+using DevHabit.Api.Database;
 using DevHabit.Api.DTOs.Common;
 using DevHabit.Api.DTOs.Habits;
 using DevHabit.Api.DTOs.Tags;
 using DevHabit.Api.Entities;
+using DevHabit.Api.Services;
 using FluentValidation;
 using FluentValidation.Results;
 using Microsoft.AspNetCore.Mvc;
@@ -26,10 +28,13 @@ public sealed class TagsController(ApplicationDbContext dbContext) : ControllerB
     /// Sorting: $orderby on TagDto properties (nested with '/', asc/desc lowercase), validated by Scrima while binding,
     /// so no sort mapping is needed; defaults to name when $orderby is missing.
     /// Pagination: $skip/$top (default top 10, max 100, see AddODataQuery); the count is always computed.
+    /// Data shaping: $select=id,name (OData-style name). Add behaviour to Scrima with $select, handled by the same DataShapingService used by the HabitsController.
     /// </summary>
     [HttpGet]
-    public async Task<ActionResult<ODataPaginationResult<TagDto>>> GetTags(
+    public async Task<ActionResult<ODataPaginationResult<ExpandoObject>>> GetTags(
         [FromQuery] ODataQuery<TagDto> query,
+        [FromQuery(Name = "$select")] string? select,
+        DataShapingService dataShapingService,
         CancellationToken cancellationToken)
     {
         // Scrima parses any long: negative values would reach Postgres as OFFSET/LIMIT
@@ -38,6 +43,14 @@ public sealed class TagsController(ApplicationDbContext dbContext) : ControllerB
             return Problem(
                 statusCode: StatusCodes.Status400BadRequest,
                 detail: "The provided pagination isn't valid: $skip must be >= 0 and $top must be >= 1");
+        }
+
+        // Scrima ignores unknown query options, so an invalid $select must be rejected here
+        if (!dataShapingService.Validate<TagDto>(select))
+        {
+            return Problem(
+                statusCode: StatusCodes.Status400BadRequest,
+                detail: $"The provided $select fields aren't valid: '{select}'");
         }
 
         IQueryable<TagDto> tagsQuery = dbContext
@@ -58,11 +71,11 @@ public sealed class TagsController(ApplicationDbContext dbContext) : ControllerB
 
         var tags = result.Results.ToList();
 
-        var paginationResult = new ODataPaginationResult<TagDto>
+        var paginationResult = new ODataPaginationResult<ExpandoObject>
         {
-            Items = tags,
+            Items = dataShapingService.ShapeCollectionData(tags, select),
             Skip = query.Skip ?? 0,
-            // effective values after DefaultTop/MaxTop; no limit configured => everything was returned
+            // effective values after DefaultTop/MaxTop; no limit configured => everything is returned
             Top = query.Top ?? tags.Count,
             TotalCount = result.Count ?? tags.Count
         };
@@ -71,20 +84,29 @@ public sealed class TagsController(ApplicationDbContext dbContext) : ControllerB
     }
 
     [HttpGet("{id}")]
-    public async Task<ActionResult<TagDto>> GetTag(string id)
+    public async Task<ActionResult<ExpandoObject>> GetTag(string id, [FromQuery(Name = "$select")] string? select, DataShapingService dataShapingService)
     {
+        if (!dataShapingService.Validate<TagDto>(select))
+        {
+            return Problem(
+                statusCode: StatusCodes.Status400BadRequest,
+                detail: $"The provided $select fields aren't valid: '{select}'");
+        }
+
         TagDto? tag = await dbContext
             .Tags
             .Where(h => h.Id == id)
             .Select(TagQueries.ProjectToDto())
             .FirstOrDefaultAsync();
-
+        
         if (tag is null)
         {
             return NotFound();
         }
 
-        return Ok(tag);
+        ExpandoObject shapedTag = dataShapingService.ShapeData(tag, select);
+
+        return Ok(shapedTag);
     }
 
     [HttpPost]

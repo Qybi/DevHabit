@@ -3,6 +3,7 @@ using DevHabit.Api.DTOs.Habits;
 using DevHabit.Api.Entities;
 using DevHabit.Api.Extensions;
 using DevHabit.Api.Middleware;
+using DevHabit.Api.Services;
 using DevHabit.Api.Services.Sorting;
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
@@ -80,6 +81,7 @@ builder.Logging.AddOpenTelemetry(options =>
 });
 
 builder.Services.AddTransient<SortMappingProvider>();
+builder.Services.AddTransient<DataShapingService>();
 builder.Services.AddSingleton<ISortMappingDefinition, SortMappingDefinition<HabitDto, Habit>>(_ =>
     HabitMappings.SortMapping);
 
