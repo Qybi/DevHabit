@@ -163,6 +163,9 @@ public static class DependencyInjection
         builder.Services.AddHttpContextAccessor();
         builder.Services.AddTransient<LinkService>();
 
+        // it is transient because every request will generate a completely new access token and refresh token pair.
+        builder.Services.AddTransient<TokenProvider>();
+
         return builder;
     }
 
