@@ -112,6 +112,16 @@ public static class DependencyInjection
                 .UseSnakeCaseNamingConvention();
         });
 
+        builder.Services.AddDbContext<ApplicationIdentityDbContext>(options =>
+        {
+            options
+                .UseNpgsql(
+                    builder.Configuration.GetConnectionString("Database"),
+                    npgsqlOptions => npgsqlOptions.MigrationsHistoryTable(HistoryRepository.DefaultTableName, Schemas.Identity)
+                )
+                .UseSnakeCaseNamingConvention();
+        });
+
         return builder;
     }
 
