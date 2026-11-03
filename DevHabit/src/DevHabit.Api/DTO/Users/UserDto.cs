@@ -1,4 +1,4 @@
-﻿namespace DevHabit.Api.DTOs.Users;
+﻿namespace DevHabit.Api.DTO.Users;
 
 public sealed record UserDto
 {

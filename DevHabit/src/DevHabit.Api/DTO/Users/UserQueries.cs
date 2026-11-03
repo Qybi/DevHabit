@@ -1,4 +1,5 @@
 ﻿using System.Linq.Expressions;
+using DevHabit.Api.DTO.Users;
 using DevHabit.Api.Entities;
 
 namespace DevHabit.Api.DTOs.Users;
