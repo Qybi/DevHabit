@@ -9,7 +9,8 @@ builder
     .AddODataQuerying()
     .AddDatabase()
     .AddOpenTelemetry()
-    .AddApplicationServices();
+    .AddApplicationServices()
+    .AddAuthenticationServices();
 
 WebApplication app = builder.Build();
 
