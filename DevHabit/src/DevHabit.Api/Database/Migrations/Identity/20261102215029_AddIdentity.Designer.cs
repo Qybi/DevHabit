@@ -9,10 +9,10 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 
 #nullable disable
 
-namespace DevHabit.Api.src.DevHabit.Api.Database.Migrations.Identity
+namespace DevHabit.Api.Database.Migrations.Identity
 {
     [DbContext(typeof(ApplicationIdentityDbContext))]
-    [Migration("20261128162229_AddIdentity")]
+    [Migration("20261102215029_AddIdentity")]
     partial class AddIdentity
     {
         /// <inheritdoc />

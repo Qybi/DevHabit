@@ -5,7 +5,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 
 #nullable disable
 
-namespace DevHabit.Api.src.DevHabit.Api.Database.Migrations.Identity
+namespace DevHabit.Api.Database.Migrations.Identity
 {
     /// <inheritdoc />
     public partial class AddIdentity : Migration
