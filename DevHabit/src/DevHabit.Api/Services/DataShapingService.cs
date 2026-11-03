@@ -79,9 +79,15 @@ public sealed class DataShapingService
             .Select(f => f.Trim())
             .ToHashSet(StringComparer.OrdinalIgnoreCase) ?? [];
 
-        PropertyInfo[] propertyInfos = PropertiesCache.GetOrAdd(
-            typeof(T),
-            t => t.GetProperties(BindingFlags.Public | BindingFlags.Instance));
+        // Links aren't shaped: linksFactory adds them under "links", copying the DTO's Links property too
+        // would serialize a duplicate "links" key (the camelCase resolver maps both "Links" and "links" to it).
+        // Filtered after the cache, which ShapeData and Validate share.
+        PropertyInfo[] propertyInfos = PropertiesCache
+            .GetOrAdd(
+                typeof(T),
+                t => t.GetProperties(BindingFlags.Public | BindingFlags.Instance))
+            .Where(p => p.PropertyType != typeof(List<LinkDto>))
+            .ToArray();
 
         // The property filter is computed once and reused for every item of the list
         if (fieldsSet.Any())
