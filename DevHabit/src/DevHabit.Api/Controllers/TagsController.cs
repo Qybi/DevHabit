@@ -1,6 +1,7 @@
 ﻿using System.Dynamic;
-using Asp.Versioning;
+using System.Net.Mime;
 using DevHabit.Api.Database;
+using DevHabit.Api.DTO.Common;
 using DevHabit.Api.DTOs.Common;
 using DevHabit.Api.DTOs.Habits;
 using DevHabit.Api.DTOs.Tags;
@@ -11,6 +12,7 @@ using FluentValidation.Results;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Infrastructure;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Primitives;
 using Scrima.Core.Query;
 using Scrima.EntityFrameworkCore;
 using Scrima.OData.AspNetCore;
@@ -19,9 +21,16 @@ namespace DevHabit.Api.Controllers;
 
 [ApiController]
 [Route("tags")]
-[ApiVersion(1.0)]
-public sealed class TagsController(ApplicationDbContext dbContext) : ControllerBase
+[Produces(
+    MediaTypeNames.Application.Json,
+    CustomMediaTypeNames.Application.JsonV1,
+    CustomMediaTypeNames.Application.HateoasJson,
+    CustomMediaTypeNames.Application.HateoasJsonV1)]
+public sealed class TagsController(ApplicationDbContext dbContext, LinkService linkService) : ControllerBase
 {
+    // OData options carried over to the collection's page links ($skip/$top are recomputed)
+    private static readonly string[] PassThroughQueryOptions = ["$filter", "$orderby", "$search", "$select"];
+
     /// <summary>
     /// OData-style querying via Scrima.
     /// e.g. GET /tags?$filter=contains(name,'dev')&amp;$orderby=createdAtUtc desc&amp;$top=5&amp;$skip=5&amp;$search=net
@@ -37,6 +46,7 @@ public sealed class TagsController(ApplicationDbContext dbContext) : ControllerB
         [FromQuery] ODataQuery<TagDto> query,
         [FromQuery(Name = "$select")] string? select,
         DataShapingService dataShapingService,
+        [FromHeader] AcceptHeaderDto acceptHeader,
         CancellationToken cancellationToken)
     {
         // Scrima parses any long: negative values would reach Postgres as OFFSET/LIMIT
@@ -72,21 +82,35 @@ public sealed class TagsController(ApplicationDbContext dbContext) : ControllerB
             cancellationToken);
 
         var tags = result.Results.ToList();
+        bool includeLinks = acceptHeader.IncludeLinks;
 
         var paginationResult = new ODataPaginationResult<ExpandoObject>
         {
-            Items = dataShapingService.ShapeCollectionData(tags, select),
+            // links built from the full DTO: $select may have removed the id from the shaped item
+            Items = dataShapingService.ShapeCollectionData(
+                tags,
+                select,
+                includeLinks ? t => CreateLinksForTag(t.Id, select) : null),
             Skip = query.Skip ?? 0,
             // effective values after DefaultTop/MaxTop; no limit configured => everything is returned
             Top = query.Top ?? tags.Count,
             TotalCount = result.Count ?? tags.Count
         };
 
+        if (includeLinks)
+        {
+            paginationResult.Links = CreateLinksForTags(
+                paginationResult.Skip,
+                paginationResult.Top,
+                paginationResult.HasNextPage,
+                paginationResult.HasPreviousPage);
+        }
+
         return Ok(paginationResult);
     }
 
     [HttpGet("{id}")]
-    public async Task<ActionResult<ExpandoObject>> GetTag(string id, [FromQuery(Name = "$select")] string? select, DataShapingService dataShapingService)
+    public async Task<ActionResult<ExpandoObject>> GetTag(string id, [FromQuery(Name = "$select")] string? select, DataShapingService dataShapingService, [FromHeader] AcceptHeaderDto acceptHeader)
     {
         if (!dataShapingService.Validate<TagDto>(select))
         {
@@ -100,13 +124,18 @@ public sealed class TagsController(ApplicationDbContext dbContext) : ControllerB
             .Where(h => h.Id == id)
             .Select(TagQueries.ProjectToDto())
             .FirstOrDefaultAsync();
-        
+
         if (tag is null)
         {
             return NotFound();
         }
 
         ExpandoObject shapedTag = dataShapingService.ShapeData(tag, select);
+
+        if (acceptHeader.IncludeLinks)
+        {
+            shapedTag.TryAdd("links", CreateLinksForTag(id, select));
+        }
 
         return Ok(shapedTag);
     }
@@ -179,5 +208,63 @@ public sealed class TagsController(ApplicationDbContext dbContext) : ControllerB
         await dbContext.SaveChangesAsync();
 
         return NoContent();
+    }
+
+    private List<LinkDto> CreateLinksForTags(long skip, long top, bool hasNextPage, bool hasPreviousPage)
+    {
+        List<LinkDto> links =
+        [
+            CreatePageLink("self", skip, top),
+            linkService.Create(nameof(CreateTag), "create", HttpMethods.Post)
+        ];
+
+        if (hasNextPage)
+        {
+            links.Add(CreatePageLink("next-page", skip + top, top));
+        }
+
+        if (hasPreviousPage)
+        {
+            links.Add(CreatePageLink("previous-page", Math.Max(0, skip - top), top));
+        }
+
+        return links;
+    }
+
+    // OData options aren't bound to a DTO and '$' names can't be anonymous object members:
+    // copy the client's options from the query string and override only $skip/$top
+    private LinkDto CreatePageLink(string rel, long skip, long top)
+    {
+        var values = new RouteValueDictionary
+        {
+            ["$skip"] = skip,
+            ["$top"] = top
+        };
+
+        foreach (string option in PassThroughQueryOptions)
+        {
+            if (Request.Query.TryGetValue(option, out StringValues value))
+            {
+                values[option] = value.ToString();
+            }
+        }
+
+        return linkService.Create(nameof(GetTags), rel, HttpMethods.Get, values);
+    }
+
+    private List<LinkDto> CreateLinksForTag(string id, string? select)
+    {
+        List<LinkDto> links =
+        [
+            linkService.Create(nameof(GetTag), "self", HttpMethods.Get, new RouteValueDictionary
+            {
+                ["id"] = id,
+                ["$select"] = select
+            }),
+            linkService.Create(nameof(UpdateTag), "update", HttpMethods.Put, new { id }),
+            linkService.Create(nameof(DeleteTag), "delete", HttpMethods.Delete, new { id })
+        ];
+
+        return links;
     }
 }
