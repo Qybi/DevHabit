@@ -398,6 +398,7 @@ dotnet_diagnostic.S2326.severity = none
 
 dotnet_diagnostic.S2139.severity = none
 dotnet_diagnostic.S2325.severity = none
+dotnet_diagnostic.S1135.severity = none
 
 # CA1515: A type inside an executable assembly is declared as public, consider making it internal
 # [test/**/*.cs]
