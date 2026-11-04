@@ -35,13 +35,29 @@ public sealed class AuthController(
         await applicationDbContext.Database.UseTransactionAsync(transaction.GetDbTransaction());
 
         IdentityUser identityUser = new() { UserName = request.Name, Email = request.Email };
-        IdentityResult result = await userManager.CreateAsync(identityUser, request.Password);
+        IdentityResult createUserResult = await userManager.CreateAsync(identityUser, request.Password);
 
-        if (!result.Succeeded)
+        if (!createUserResult.Succeeded)
         {
             var extensions = new Dictionary<string, object?>
             {
-                { "errors", result.Errors.ToDictionary(e => e.Code, e => e.Description) }
+                { "errors", createUserResult.Errors.ToDictionary(e => e.Code, e => e.Description) }
+            };
+
+            return Problem(
+                detail: "Unable to register user",
+                statusCode: StatusCodes.Status400BadRequest,
+                extensions: extensions
+            );
+        }
+
+        IdentityResult addToRoleResult = await userManager.AddToRoleAsync(identityUser, Roles.Member);
+
+        if (!addToRoleResult.Succeeded)
+        {
+            var extensions = new Dictionary<string, object?>
+            {
+                { "errors", addToRoleResult.Errors.ToDictionary(e => e.Code, e => e.Description) }
             };
 
             return Problem(
@@ -58,7 +74,7 @@ public sealed class AuthController(
 
         await applicationDbContext.SaveChangesAsync();
 
-        AccessTokensDto accessTokens = tokenProvider.Create(new TokenRequest(identityUser.Id, identityUser.Email ?? string.Empty));
+        AccessTokensDto accessTokens = tokenProvider.Create(new TokenRequest(identityUser.Id, identityUser.Email, [Roles.Member]));
         RefreshToken refreshToken = new()
         {
             Id = Guid.CreateVersion7(),
@@ -89,6 +105,8 @@ public sealed class AuthController(
             );
         }
 
+        IList<string> roles = await userManager.GetRolesAsync(identityUser);
+
         bool isPasswordValid = await userManager.CheckPasswordAsync(identityUser, request.Password);
 
         if (!isPasswordValid)
@@ -100,7 +118,7 @@ public sealed class AuthController(
             );
         }
 
-        AccessTokensDto accessTokens = tokenProvider.Create(new TokenRequest(identityUser.Id, identityUser.Email ?? string.Empty));
+        AccessTokensDto accessTokens = tokenProvider.Create(new TokenRequest(identityUser.Id, identityUser.Email!, roles));
         RefreshToken refreshToken = new()
         {
             Id = Guid.CreateVersion7(),
@@ -134,7 +152,9 @@ public sealed class AuthController(
             );
         }
 
-        AccessTokensDto accessTokens = tokenProvider.Create(new TokenRequest(refreshToken.User.Id, refreshToken.User.Email!));
+        IList<string> roles = await userManager.GetRolesAsync(refreshToken.User);
+
+        AccessTokensDto accessTokens = tokenProvider.Create(new TokenRequest(refreshToken.User.Id, refreshToken.User.Email!, roles));
         
         refreshToken.Token = accessTokens.RefreshToken;
         refreshToken.ExpiresAtUtc = DateTime.UtcNow.AddDays(_jwtAuthOptions.RefreshTokenExpirationDays);
