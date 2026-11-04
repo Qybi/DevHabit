@@ -170,6 +170,9 @@ public static class DependencyInjection
         // it is transient because every request will generate a completely new access token and refresh token pair.
         builder.Services.AddTransient<TokenProvider>();
 
+        builder.Services.AddMemoryCache();
+        builder.Services.AddScoped<UserContext>();
+
         return builder;
     }
 
