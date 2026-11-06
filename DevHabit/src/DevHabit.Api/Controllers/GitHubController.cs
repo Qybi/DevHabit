@@ -75,6 +75,6 @@ public class GitHubController(
             ];
         }
 
-        return NoContent();
+        return Ok(userProfile);
     }
 }
