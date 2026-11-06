@@ -1,6 +1,7 @@
 ﻿using DevHabit.Api.Database;
 using DevHabit.Api.DTOs.HabitTags;
 using DevHabit.Api.Entities;
+using DevHabit.Api.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -9,43 +10,56 @@ namespace DevHabit.Api.Controllers;
 
 [ApiController]
 [Route("habits/{habitId}/tags")]
-[Authorize]
-public sealed class HabitTagsController(ApplicationDbContext dbContext) : ControllerBase
+[Authorize(Roles = $"{Roles.Member}")]
+public sealed class HabitTagsController(
+    ApplicationDbContext dbContext,
+    UserContext userContext) : ControllerBase
 {
     public static readonly string Name = nameof(HabitTagsController).Replace("Controller", string.Empty);
 
     [HttpPut]
-    public async Task<ActionResult> UpsertHabitTags(string habitId, UpsertHabitTagsDto upsertHabitTagsDto)
+    public async Task<ActionResult> UpsertHabitTags(
+        string habitId,
+        UpsertHabitTagsDto upsertHabitTagsDto,
+        CancellationToken cancellationToken)
     {
+        string? userId = await userContext.GetUserIdAsync(cancellationToken);
+        if (string.IsNullOrWhiteSpace(userId))
+        {
+            return Unauthorized();
+        }
+
         Habit? habit = await dbContext.Habits
             .Include(h => h.HabitTags)
-            .FirstOrDefaultAsync(h => h.Id == habitId);
+            .FirstOrDefaultAsync(h => h.Id == habitId && h.UserId == userId, cancellationToken);
 
         if (habit is null)
         {
             return NotFound();
         }
 
+        // dedupe once: duplicates would break the count check below
+        string[] requestedTagIds = upsertHabitTagsDto.TagIds.Distinct().ToArray();
+
         var currentTagIds = habit.HabitTags.Select(ht => ht.TagId).ToHashSet();
-        if (currentTagIds.SetEquals(upsertHabitTagsDto.TagIds))
+        if (currentTagIds.SetEquals(requestedTagIds))
         {
             return NoContent();
         }
 
-        List<string> existingTagIds = await dbContext
+        // only the user's own tags can be attached to the habit
+        int existingTagCount = await dbContext
             .Tags
-            .Where(t => upsertHabitTagsDto.TagIds.Contains(t.Id))
-            .Select(t => t.Id)
-            .ToListAsync();
+            .CountAsync(t => t.UserId == userId && requestedTagIds.Contains(t.Id), cancellationToken);
 
-        if (existingTagIds.Count != upsertHabitTagsDto.TagIds.Count)
+        if (existingTagCount != requestedTagIds.Length)
         {
             return BadRequest("One or more tag IDs is invalid");
         }
 
-        habit.HabitTags.RemoveAll(ht => !upsertHabitTagsDto.TagIds.Contains(ht.TagId));
+        habit.HabitTags.RemoveAll(ht => !requestedTagIds.Contains(ht.TagId));
 
-        string[] tagIdsToAdd = upsertHabitTagsDto.TagIds.Except(currentTagIds).ToArray();
+        string[] tagIdsToAdd = requestedTagIds.Except(currentTagIds).ToArray();
         habit.HabitTags.AddRange(tagIdsToAdd.Select(tagId => new HabitTag
         {
             HabitId = habitId,
@@ -53,16 +67,25 @@ public sealed class HabitTagsController(ApplicationDbContext dbContext) : Contro
             CreatedAtUtc = DateTime.UtcNow
         }));
 
-        await dbContext.SaveChangesAsync();
+        await dbContext.SaveChangesAsync(cancellationToken);
 
         return NoContent();
     }
 
     [HttpDelete("{tagId}")]
-    public async Task<ActionResult> DeleteHabitTag(string habitId, string tagId)
+    public async Task<ActionResult> DeleteHabitTag(string habitId, string tagId, CancellationToken cancellationToken)
     {
-        HabitTag? habitTag = await dbContext.HabitTags
-            .SingleOrDefaultAsync(ht => ht.HabitId == habitId && ht.TagId == tagId);
+        string? userId = await userContext.GetUserIdAsync(cancellationToken);
+        if (string.IsNullOrWhiteSpace(userId))
+        {
+            return Unauthorized();
+        }
+
+        // HabitTag has no Habit navigation: go through the user's habit
+        HabitTag? habitTag = await dbContext.Habits
+            .Where(h => h.Id == habitId && h.UserId == userId)
+            .SelectMany(h => h.HabitTags)
+            .SingleOrDefaultAsync(ht => ht.TagId == tagId, cancellationToken);
 
         if (habitTag is null)
         {
@@ -71,7 +94,7 @@ public sealed class HabitTagsController(ApplicationDbContext dbContext) : Contro
 
         dbContext.HabitTags.Remove(habitTag);
 
-        await dbContext.SaveChangesAsync();
+        await dbContext.SaveChangesAsync(cancellationToken);
 
         return NoContent();
     }
