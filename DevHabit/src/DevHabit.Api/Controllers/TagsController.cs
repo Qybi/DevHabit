@@ -22,13 +22,16 @@ namespace DevHabit.Api.Controllers;
 
 [ApiController]
 [Route("tags")]
-[Authorize]
+[Authorize(Roles = $"{Roles.Member}")]
 [Produces(
     MediaTypeNames.Application.Json,
     CustomMediaTypeNames.Application.JsonV1,
     CustomMediaTypeNames.Application.HateoasJson,
     CustomMediaTypeNames.Application.HateoasJsonV1)]
-public sealed class TagsController(ApplicationDbContext dbContext, LinkService linkService) : ControllerBase
+public sealed class TagsController(
+    ApplicationDbContext dbContext,
+    LinkService linkService,
+    UserContext userContext) : ControllerBase
 {
     // OData options carried over to the collection's page links ($skip/$top are recomputed)
     private static readonly string[] PassThroughQueryOptions = ["$filter", "$orderby", "$search", "$select"];
@@ -51,6 +54,12 @@ public sealed class TagsController(ApplicationDbContext dbContext, LinkService l
         [FromHeader] AcceptHeaderDto acceptHeader,
         CancellationToken cancellationToken)
     {
+        string? userId = await userContext.GetUserIdAsync(cancellationToken);
+        if (string.IsNullOrWhiteSpace(userId))
+        {
+            return Unauthorized();
+        }
+
         // Scrima parses any long: negative values would reach Postgres as OFFSET/LIMIT
         if (query.Skip < 0 || query.Top < 1)
         {
@@ -69,6 +78,7 @@ public sealed class TagsController(ApplicationDbContext dbContext, LinkService l
 
         IQueryable<TagDto> tagsQuery = dbContext
             .Tags
+            .Where(h => h.UserId == userId)
             .Select(TagQueries.ProjectToDto());
 
         if (query.OrderBy is null)
@@ -112,8 +122,19 @@ public sealed class TagsController(ApplicationDbContext dbContext, LinkService l
     }
 
     [HttpGet("{id}")]
-    public async Task<ActionResult<ExpandoObject>> GetTag(string id, [FromQuery(Name = "$select")] string? select, DataShapingService dataShapingService, [FromHeader] AcceptHeaderDto acceptHeader)
+    public async Task<ActionResult<ExpandoObject>> GetTag(
+        string id, 
+        [FromQuery(Name = "$select")] string? select, 
+        DataShapingService dataShapingService, 
+        [FromHeader] AcceptHeaderDto acceptHeader, 
+        CancellationToken cancellationToken)
     {
+        string? userId = await userContext.GetUserIdAsync(cancellationToken);
+        if (string.IsNullOrWhiteSpace(userId))
+        {
+            return Unauthorized();
+        }
+
         if (!dataShapingService.Validate<TagDto>(select))
         {
             return Problem(
@@ -123,9 +144,9 @@ public sealed class TagsController(ApplicationDbContext dbContext, LinkService l
 
         TagDto? tag = await dbContext
             .Tags
-            .Where(h => h.Id == id)
+            .Where(h => h.Id == id && h.UserId == userId)
             .Select(TagQueries.ProjectToDto())
-            .FirstOrDefaultAsync();
+            .FirstOrDefaultAsync(cancellationToken);
 
         if (tag is null)
         {
@@ -146,9 +167,16 @@ public sealed class TagsController(ApplicationDbContext dbContext, LinkService l
     public async Task<ActionResult<TagDto>> CreateTag(
         CreateTagDto createTagDto,
         IValidator<CreateTagDto> validator,
-        ProblemDetailsFactory problemDetailsFactory)
+        ProblemDetailsFactory problemDetailsFactory,
+        CancellationToken cancellationToken)
     {
-        ValidationResult validationResult = await validator.ValidateAsync(createTagDto);
+        string? userId = await userContext.GetUserIdAsync(cancellationToken);
+        if (string.IsNullOrWhiteSpace(userId))
+        {
+            return Unauthorized();
+        }
+
+        ValidationResult validationResult = await validator.ValidateAsync(createTagDto, cancellationToken);
 
         if (!validationResult.IsValid)
         {
@@ -160,9 +188,9 @@ public sealed class TagsController(ApplicationDbContext dbContext, LinkService l
             return BadRequest(problem);
         }
 
-        Tag tag = createTagDto.ToEntity();
+        Tag tag = createTagDto.ToEntity(userId);
 
-        if (await dbContext.Tags.AnyAsync(t => t.Name == tag.Name))
+        if (await dbContext.Tags.AnyAsync(t => t.UserId == userId && t.Name == tag.Name, cancellationToken))
         {
             return Problem(
                 detail: $"The tag '{tag.Name}' already exists",
@@ -171,7 +199,7 @@ public sealed class TagsController(ApplicationDbContext dbContext, LinkService l
 
         dbContext.Tags.Add(tag);
 
-        await dbContext.SaveChangesAsync();
+        await dbContext.SaveChangesAsync(cancellationToken);
 
         TagDto tagDto = tag.ToDto();
 
@@ -179,26 +207,47 @@ public sealed class TagsController(ApplicationDbContext dbContext, LinkService l
     }
 
     [HttpPut("{id}")]
-    public async Task<ActionResult> UpdateTag(string id, UpdateTagDto updateTagDto)
+    public async Task<ActionResult> UpdateTag(string id, UpdateTagDto updateTagDto, CancellationToken cancellationToken)
     {
-        Tag? tag = await dbContext.Tags.FirstOrDefaultAsync(h => h.Id == id);
+        string? userId = await userContext.GetUserIdAsync(cancellationToken);
+        if (string.IsNullOrWhiteSpace(userId))
+        {
+            return Unauthorized();
+        }
+
+        Tag? tag = await dbContext.Tags.FirstOrDefaultAsync(t => t.Id == id && t.UserId == userId, cancellationToken);
 
         if (tag is null)
         {
             return NotFound();
         }
 
+        if (await dbContext.Tags.AnyAsync(
+          t => t.UserId == userId && t.Id != id && t.Name == updateTagDto.Name,
+          cancellationToken))
+        {
+            return Problem(
+                detail: $"The tag '{updateTagDto.Name}' already exists",
+                statusCode: StatusCodes.Status409Conflict);
+        }
+
         tag.UpdateFromDto(updateTagDto);
 
-        await dbContext.SaveChangesAsync();
+        await dbContext.SaveChangesAsync(cancellationToken);
 
         return NoContent();
     }
 
     [HttpDelete("{id}")]
-    public async Task<ActionResult> DeleteTag(string id)
+    public async Task<ActionResult> DeleteTag(string id, CancellationToken cancellationToken)
     {
-        Tag? tag = await dbContext.Tags.FirstOrDefaultAsync(h => h.Id == id);
+        string? userId = await userContext.GetUserIdAsync(cancellationToken);
+        if (string.IsNullOrWhiteSpace(userId))
+        {
+            return Unauthorized();
+        }
+
+        Tag? tag = await dbContext.Tags.FirstOrDefaultAsync(t => t.Id == id && t.UserId == userId, cancellationToken);
 
         if (tag is null)
         {
@@ -207,7 +256,7 @@ public sealed class TagsController(ApplicationDbContext dbContext, LinkService l
 
         dbContext.Tags.Remove(tag);
 
-        await dbContext.SaveChangesAsync();
+        await dbContext.SaveChangesAsync(cancellationToken);
 
         return NoContent();
     }
