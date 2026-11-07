@@ -53,6 +53,7 @@ internal static class HabitMappings
                     Target = habit.Milestone.Target,
                     Current = habit.Milestone.Current
                 },
+            AutomationSource = habit.AutomationSource,
             CreatedAtUtc = habit.CreatedAtUtc,
             UpdatedAtUtc = habit.UpdatedAtUtc,
             LastCompletedAtUtc = habit.LastCompletedAtUtc
@@ -88,6 +89,7 @@ internal static class HabitMappings
                     Current = 0 // Initialize current progress to 0
                 }
                 : null,
+            AutomationSource = dto.AutomationSource,
             CreatedAtUtc = DateTime.UtcNow
         };
 
@@ -123,6 +125,8 @@ internal static class HabitMappings
             habit.Milestone.Target = dto.Milestone.Target;
             // Note: We don't update Milestone.Current from DTO to preserve progress
         }
+
+        habit.AutomationSource = dto.AutomationSource;
 
         habit.UpdatedAtUtc = DateTime.UtcNow;
     }

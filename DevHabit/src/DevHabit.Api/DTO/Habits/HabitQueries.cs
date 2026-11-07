@@ -32,6 +32,7 @@ internal static class HabitQueries
                 Target = h.Milestone.Target,
                 Current = h.Milestone.Current
             },
+            AutomationSource = h.AutomationSource,
             CreatedAtUtc = h.CreatedAtUtc,
             UpdatedAtUtc = h.UpdatedAtUtc,
             LastCompletedAtUtc = h.LastCompletedAtUtc
@@ -64,6 +65,7 @@ internal static class HabitQueries
                 Target = h.Milestone.Target,
                 Current = h.Milestone.Current
             },
+            AutomationSource = h.AutomationSource,
             CreatedAtUtc = h.CreatedAtUtc,
             UpdatedAtUtc = h.UpdatedAtUtc,
             LastCompletedAtUtc = h.LastCompletedAtUtc,
@@ -97,6 +99,7 @@ internal static class HabitQueries
                 Target = h.Milestone.Target,
                 Current = h.Milestone.Current
             },
+            AutomationSource = h.AutomationSource,
             CreatedAt = h.CreatedAtUtc,
             UpdatedAt = h.UpdatedAtUtc,
             LastCompletedAt = h.LastCompletedAtUtc,
