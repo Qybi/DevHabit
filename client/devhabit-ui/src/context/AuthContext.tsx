@@ -18,23 +18,23 @@ interface StoredTokens {
   refreshToken: string;
 }
 
+const readStoredTokens = (): StoredTokens | null => {
+  const storedTokens = localStorage.getItem(TOKEN_STORAGE_KEY);
+  return storedTokens ? (JSON.parse(storedTokens) as StoredTokens) : null;
+};
+
 export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
-  const [accessToken, setAccessToken] = useState<string | null>(null);
-  const [refreshToken, setRefreshToken] = useState<string | null>(null);
+  // read tokens synchronously on first render, so consumers have them before their own effects run
+  const [accessToken, setAccessToken] = useState<string | null>(
+    () => readStoredTokens()?.accessToken ?? null
+  );
+  const [refreshToken, setRefreshToken] = useState<string | null>(
+    () => readStoredTokens()?.refreshToken ?? null
+  );
   const [isAuthenticated, setIsAuthenticated] = useState(() => {
     // Initialize auth state from localStorage
     return localStorage.getItem('isAuthenticated') === 'true';
   });
-
-  // Load tokens from localStorage on mount
-  useEffect(() => {
-    const storedTokens = localStorage.getItem(TOKEN_STORAGE_KEY);
-    if (storedTokens) {
-      const { accessToken, refreshToken } = JSON.parse(storedTokens) as StoredTokens;
-      setAccessToken(accessToken);
-      setRefreshToken(refreshToken);
-    }
-  }, []);
 
   // Update localStorage when auth state changes
   useEffect(() => {
