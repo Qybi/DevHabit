@@ -7,12 +7,14 @@ using DevHabit.Api.DTOs.Habits;
 using DevHabit.Api.DTOs.Tags;
 using DevHabit.Api.Entities;
 using DevHabit.Api.Services;
+using DevHabit.Api.Settings;
 using FluentValidation;
 using FluentValidation.Results;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Infrastructure;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Primitives;
 using Scrima.Core.Query;
 using Scrima.EntityFrameworkCore;
@@ -52,6 +54,7 @@ public sealed class TagsController(
         [FromQuery(Name = "$select")] string? select,
         DataShapingService dataShapingService,
         [FromHeader] AcceptHeaderDto acceptHeader,
+        IOptions<TagsOptions> options,
         CancellationToken cancellationToken)
     {
         string? userId = await userContext.GetUserIdAsync(cancellationToken);
@@ -111,11 +114,14 @@ public sealed class TagsController(
 
         if (includeLinks)
         {
+            // TotalCount is the user's whole tag count (not the page size): the create link depends on it.
+            // Only the link is hidden: CreateTag doesn't enforce the limit (same as the course solution)
             paginationResult.Links = CreateLinksForTags(
                 paginationResult.Skip,
                 paginationResult.Top,
                 paginationResult.HasNextPage,
-                paginationResult.HasPreviousPage);
+                paginationResult.HasPreviousPage,
+                canCreate: paginationResult.TotalCount < options.Value.MaxAllowedTags);
         }
 
         return Ok(paginationResult);
@@ -163,11 +169,18 @@ public sealed class TagsController(
         return Ok(shapedTag);
     }
 
+    /// <summary>
+    /// Returns the created tag as an ExpandoObject (like GetTag) instead of adding a Links property to TagDto:
+    /// TagDto is the Scrima query model and the DataShapingService/$select target, so a Links property there
+    /// would become a filterable/selectable field.
+    /// </summary>
     [HttpPost]
-    public async Task<ActionResult<TagDto>> CreateTag(
+    public async Task<ActionResult<ExpandoObject>> CreateTag(
         CreateTagDto createTagDto,
+        [FromHeader] AcceptHeaderDto acceptHeader,
         IValidator<CreateTagDto> validator,
         ProblemDetailsFactory problemDetailsFactory,
+        DataShapingService dataShapingService,
         CancellationToken cancellationToken)
     {
         string? userId = await userContext.GetUserIdAsync(cancellationToken);
@@ -203,7 +216,14 @@ public sealed class TagsController(
 
         TagDto tagDto = tag.ToDto();
 
-        return CreatedAtAction(nameof(GetTag), new { id = tagDto.Id }, tagDto);
+        ExpandoObject shapedTag = dataShapingService.ShapeData(tagDto, null);
+
+        if (acceptHeader.IncludeLinks)
+        {
+            shapedTag.TryAdd("links", CreateLinksForTag(tagDto.Id, null));
+        }
+
+        return CreatedAtAction(nameof(GetTag), new { id = tagDto.Id }, shapedTag);
     }
 
     [HttpPut("{id}")]
@@ -261,13 +281,17 @@ public sealed class TagsController(
         return NoContent();
     }
 
-    private List<LinkDto> CreateLinksForTags(long skip, long top, bool hasNextPage, bool hasPreviousPage)
+    private List<LinkDto> CreateLinksForTags(long skip, long top, bool hasNextPage, bool hasPreviousPage, bool canCreate)
     {
         List<LinkDto> links =
         [
-            CreatePageLink("self", skip, top),
-            linkService.Create(nameof(CreateTag), "create", HttpMethods.Post)
+            CreatePageLink("self", skip, top)
         ];
+
+        if (canCreate)
+        {
+            links.Add(linkService.Create(nameof(CreateTag), "create", HttpMethods.Post));
+        }
 
         if (hasNextPage)
         {
