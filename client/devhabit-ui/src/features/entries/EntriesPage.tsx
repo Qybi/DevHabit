@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { useEntries } from './useEntries';
 import { Entry, EntrySource, EntriesResponse } from './types';
 import { format } from 'date-fns';
+import type { Link as HypermediaLink } from '../../types/api';
 
 const EntryCard = ({
   entry,
@@ -73,13 +74,24 @@ export const EntriesPage: React.FC = () => {
   const pageSize = 10;
   const [entries, setEntries] = useState<Entry[]>([]);
   const [entriesResponse, setEntriesResponse] = useState<EntriesResponse | null>(null);
+  const [nextPageLink, setNextPageLink] = useState<HypermediaLink | null>(null);
+  const [prevPageLink, setPrevPageLink] = useState<HypermediaLink | null>(null);
 
-  const { getEntries, deleteEntry, archiveEntry, unarchiveEntry, isLoading, error } = useEntries();
+  const {
+    getEntries,
+    getEntriesCursor,
+    deleteEntry,
+    archiveEntry,
+    unarchiveEntry,
+    isLoading,
+    error,
+  } = useEntries();
 
   useEffect(() => {
-    loadEntries();
+    loadEntriesWithCursor();
   }, [page]);
 
+  // old method with classic pagination
   const loadEntries = async () => {
     const result = await getEntries({
       page,
@@ -89,7 +101,27 @@ export const EntriesPage: React.FC = () => {
     if (result) {
       setEntries(result.items);
       setEntriesResponse(result);
+      setNextPageLink(result.links.find(l => l.rel === 'next-page') || null);
+      setPrevPageLink(result.links.find(l => l.rel === 'previous-page') || null);
     }
+  };
+
+  const loadEntriesWithCursor = async (url?: string) => {
+    const result = await getEntriesCursor({
+      limit: 5,
+      url,
+    });
+    if (result) {
+      // append only for "Load more" (url set); reloads after delete/archive and the first load replace the list
+      setEntries(prevEntries => (url ? [...prevEntries, ...result.items] : result.items));
+      setEntriesResponse(result);
+      setNextPageLink(result.links.find(l => l.rel === 'next-page') || null);
+      setPrevPageLink(result.links.find(l => l.rel === 'previous-page') || null);
+    }
+  };
+
+  const handlePageChange = async (link: HypermediaLink) => {
+    await loadEntriesWithCursor(link.href);
   };
 
   const handleDelete = async (entry: Entry) => {
@@ -105,7 +137,7 @@ export const EntriesPage: React.FC = () => {
 
     const success = await deleteEntry(deleteLink);
     if (success) {
-      await loadEntries();
+      await loadEntriesWithCursor();
     }
   };
 
@@ -122,7 +154,7 @@ export const EntriesPage: React.FC = () => {
 
     const result = await archiveEntry(archiveLink);
     if (result) {
-      await loadEntries();
+      await loadEntriesWithCursor();
     }
   };
 
@@ -139,7 +171,7 @@ export const EntriesPage: React.FC = () => {
 
     const result = await unarchiveEntry(unarchiveLink);
     if (result) {
-      await loadEntries();
+      await loadEntriesWithCursor();
     }
   };
 
@@ -191,28 +223,26 @@ export const EntriesPage: React.FC = () => {
         ))}
       </div>
 
-      {entriesResponse && (
-        <div className="flex justify-center gap-4 mt-6">
-          {entriesResponse.hasPreviousPage && (
-            <button
-              onClick={() => setPage(page - 1)}
-              className="px-4 py-2 text-blue-600 hover:text-blue-800 cursor-pointer"
-              disabled={isLoading}
-            >
-              ← Previous
-            </button>
-          )}
-          {entriesResponse.hasNextPage && (
-            <button
-              onClick={() => setPage(page + 1)}
-              className="px-4 py-2 text-blue-600 hover:text-blue-800 cursor-pointer"
-              disabled={isLoading}
-            >
-              Next →
-            </button>
-          )}
-        </div>
-      )}
+      <div className="flex justify-center gap-4 mt-6">
+        {prevPageLink && (
+          <button
+            onClick={() => handlePageChange(prevPageLink)}
+            className="px-4 py-2 text-blue-600 hover:text-blue-800 cursor-pointer"
+            disabled={isLoading}
+          >
+            ← Previous
+          </button>
+        )}
+        {nextPageLink && (
+          <button
+            onClick={() => handlePageChange(nextPageLink)}
+            className="px-4 py-2 text-blue-600 hover:text-blue-800 cursor-pointer"
+            disabled={isLoading}
+          >
+            Load more
+          </button>
+        )}
+      </div>
     </div>
   );
 };
