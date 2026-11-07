@@ -2,6 +2,7 @@
 using System.Text;
 using Asp.Versioning;
 using DevHabit.Api.Database;
+using DevHabit.Api.DTOs.Entries;
 using DevHabit.Api.DTOs.Habits;
 using DevHabit.Api.Entities;
 using DevHabit.Api.Jobs;
@@ -166,6 +167,8 @@ public static class DependencyInjection
         builder.Services.AddTransient<DataShapingService>();
         builder.Services.AddSingleton<ISortMappingDefinition, SortMappingDefinition<HabitDto, Habit>>(_ =>
             HabitMappings.SortMapping);
+        builder.Services.AddSingleton<ISortMappingDefinition, SortMappingDefinition<EntryDto, Entry>>(_ =>
+            EntryMappings.SortMapping);
 
         builder.Services.AddHttpContextAccessor();
         builder.Services.AddTransient<LinkService>();
