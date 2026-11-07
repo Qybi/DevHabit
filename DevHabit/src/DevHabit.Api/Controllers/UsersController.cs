@@ -27,9 +27,14 @@ public sealed class UsersController(ApplicationDbContext dbContext, UserContext 
     public async Task<ActionResult<UserDto>> GetUserById(string id)
     {
         string? userId = await userContext.GetUserIdAsync();
-        if (string.IsNullOrWhiteSpace(userId) && id != userId)
+        if (string.IsNullOrWhiteSpace(userId))
         {
             return Unauthorized();
+        }
+
+        if (id != userId)
+        {
+            return Forbid();
         }
 
         UserDto? user = await dbContext.Users
