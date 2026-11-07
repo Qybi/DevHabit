@@ -28,6 +28,8 @@
 		<PackageReference Include="OpenTelemetry.Instrumentation.Http" />
 		<PackageReference Include="OpenTelemetry.Instrumentation.Runtime" />
 		<PackageReference Include="Quartz" />
+		<PackageReference Include="Refit.HttpClientFactory" />
+		<PackageReference Include="Refit.Newtonsoft.Json" />
 		<PackageReference Include="Scrima.EntityFrameworkCore" />
 		<PackageReference Include="Scrima.OData.AspNetCore" />
 		<PackageReference Include="System.Linq.Dynamic.Core" />

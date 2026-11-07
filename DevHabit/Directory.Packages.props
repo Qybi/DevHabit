@@ -24,6 +24,8 @@
     <PackageVersion Include="OpenTelemetry.Instrumentation.Runtime" Version="1.19.0" />
     <PackageVersion Include="Quartz" Version="4.7.2" />
     <!-- Scrima (OData query parsing for TagsController) -->
+    <PackageVersion Include="Refit.HttpClientFactory" Version="16.4.0" />
+    <PackageVersion Include="Refit.Newtonsoft.Json" Version="16.4.0" />
     <PackageVersion Include="Scrima.EntityFrameworkCore" Version="10.0.100" />
     <PackageVersion Include="Scrima.OData.AspNetCore" Version="3.0.1" />
     <PackageVersion Include="SonarAnalyzer.CSharp" Version="10.30.0.144632" />
