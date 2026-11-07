@@ -54,7 +54,9 @@ public sealed class HabitTagsController(
 
         if (existingTagCount != requestedTagIds.Length)
         {
-            return BadRequest("One or more tag IDs is invalid");
+            return Problem(
+                detail: "One or more tag IDs is invalid",
+                statusCode: StatusCodes.Status400BadRequest);
         }
 
         habit.HabitTags.RemoveAll(ht => !requestedTagIds.Contains(ht.TagId));
