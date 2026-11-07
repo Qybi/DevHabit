@@ -4,6 +4,7 @@ using Asp.Versioning;
 using DevHabit.Api.Database;
 using DevHabit.Api.DTOs.Habits;
 using DevHabit.Api.Entities;
+using DevHabit.Api.Jobs;
 using DevHabit.Api.Middleware;
 using DevHabit.Api.Services;
 using DevHabit.Api.Services.Sorting;
@@ -22,6 +23,7 @@ using OpenTelemetry;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
+using Quartz;
 using Scrima.OData.AspNetCore;
 
 namespace DevHabit.Api;
@@ -224,6 +226,28 @@ public static class DependencyInjection
             });
 
         builder.Services.AddAuthorization();
+
+        return builder;
+    }
+
+    public static WebApplicationBuilder AddBackgroundJobs(this WebApplicationBuilder builder)
+    {
+        GitHubAutomationOptions settings = builder.Configuration
+            .GetSection(GitHubAutomationOptions.SectionName)
+            .Get<GitHubAutomationOptions>()!;
+
+        builder.AddQuartz(q =>
+        {
+            q.ScheduleJob<GitHubAutomationSchedulerJob>(
+                trigger => trigger
+                    .WithIdentity("github-automation-scheduler-trigger")
+                    .WithSimpleSchedule(s => s
+                        .WithInterval(TimeSpan.FromMinutes(settings.ScanIntervalMinutes))
+                        .RepeatForever()),
+                job => job.WithIdentity("github-automation-scheduler"));
+        });
+
+        builder.AddQuartzHostedService(options => options.WaitForJobsToComplete = true);
 
         return builder;
     }

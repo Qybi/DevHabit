@@ -10,7 +10,8 @@ builder
     .AddDatabase()
     .AddOpenTelemetry()
     .AddApplicationServices()
-    .AddAuthenticationServices();
+    .AddAuthenticationServices()
+    .AddBackgroundJobs();
 
 WebApplication app = builder.Build();
 
