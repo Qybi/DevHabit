@@ -34,7 +34,7 @@ public sealed class AuthController(
         applicationDbContext.Database.SetDbConnection(identityDbContext.Database.GetDbConnection());
         await applicationDbContext.Database.UseTransactionAsync(transaction.GetDbTransaction());
 
-        IdentityUser identityUser = new() { UserName = request.Name, Email = request.Email };
+        IdentityUser identityUser = new() { UserName = request.Email, Email = request.Email };
         IdentityResult createUserResult = await userManager.CreateAsync(identityUser, request.Password);
 
         if (!createUserResult.Succeeded)
