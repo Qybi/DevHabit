@@ -49,6 +49,7 @@ public sealed class TagsController(
     /// Data shaping: $select=id,name (OData-style name). Add behaviour to Scrima with $select, handled by the same DataShapingService used by the HabitsController.
     /// </summary>
     [HttpGet]
+    [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, VaryByHeader = "Accept")]
     public async Task<ActionResult<ODataPaginationResult<ExpandoObject>>> GetTags(
         [FromQuery] ODataQuery<TagDto> query,
         [FromQuery(Name = "$select")] string? select,
@@ -128,6 +129,7 @@ public sealed class TagsController(
     }
 
     [HttpGet("{id}")]
+    [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, VaryByHeader = "Accept")]
     public async Task<ActionResult<ExpandoObject>> GetTag(
         string id, 
         [FromQuery(Name = "$select")] string? select, 
