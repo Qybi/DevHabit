@@ -54,6 +54,15 @@ export const HabitDetails: React.FC<HabitDetailsProps> = ({ habit, onDelete, onU
     }
   };
 
+  // habit.tags holds tag names (tag names are unique per user): pre-select the matching ids,
+  // otherwise saving without re-selecting would remove every tag from the habit
+  const startOrCancelTagsEdit = () => {
+    if (!isEditing) {
+      setSelectedTags(tags.filter(tag => habit.tags?.includes(tag.name)).map(tag => tag.id));
+    }
+    setIsEditing(!isEditing);
+  };
+
   const getOperationLink = (rel: string): HypermediaLink | undefined => {
     return habit.links.find(link => link.rel === rel);
   };
@@ -114,7 +123,7 @@ export const HabitDetails: React.FC<HabitDetailsProps> = ({ habit, onDelete, onU
         <div className="flex justify-between items-center mb-4">
           <h3 className="font-medium">Tags</h3>
           <button
-            onClick={() => setIsEditing(!isEditing)}
+            onClick={startOrCancelTagsEdit}
             className="text-sm text-blue-600 hover:text-blue-800"
           >
             {isEditing ? 'Cancel' : 'Edit Tags'}
