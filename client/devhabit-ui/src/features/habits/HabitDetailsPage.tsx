@@ -4,6 +4,7 @@ import { useHabits } from './useHabits';
 import { HabitDetails } from './HabitDetails';
 import type { Habit } from './types';
 import type { Link as HypermediaLink } from '../../types/api';
+import { API_BASE_URL } from '../../api/config';
 
 export const HabitDetailsPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -21,7 +22,7 @@ export const HabitDetailsPage: React.FC = () => {
 
     // Create a self link for the habit
     const selfLink: HypermediaLink = {
-      href: `${import.meta.env.VITE_API_BASE_URL}/habits/${id}`,
+      href: `${API_BASE_URL}/habits/${id}`,
       rel: 'self',
       method: 'GET',
     };
