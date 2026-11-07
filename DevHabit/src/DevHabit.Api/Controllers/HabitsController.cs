@@ -214,6 +214,15 @@ public sealed class HabitsController(
 
         Habit habit = createHabitDto.ToEntity(userId);
 
+        // the GitHub jobs process one automated habit per user
+        if (habit.AutomationSource is not null &&
+            await dbContext.Habits.AnyAsync(h => h.UserId == userId && h.AutomationSource == habit.AutomationSource))
+        {
+            return Problem(
+                statusCode: StatusCodes.Status400BadRequest,
+                detail: $"Only one habit with this automation source is allowed: '{habit.AutomationSource}'");
+        }
+
         dbContext.Habits.Add(habit);
 
         await dbContext.SaveChangesAsync();
@@ -242,6 +251,18 @@ public sealed class HabitsController(
         if (habit is null)
         {
             return NotFound();
+        }
+
+        // enabling an automation source already used by another of the user's habits
+        // (the course solution printed habit.AutomationSource here, which is always null in this branch)
+        if (updateHabitDto.AutomationSource is not null &&
+            updateHabitDto.AutomationSource != habit.AutomationSource &&
+            await dbContext.Habits.AnyAsync(
+                h => h.UserId == userId && h.Id != id && h.AutomationSource == updateHabitDto.AutomationSource))
+        {
+            return Problem(
+                statusCode: StatusCodes.Status400BadRequest,
+                detail: $"Only one habit with this automation source is allowed: '{updateHabitDto.AutomationSource}'");
         }
 
         habit.UpdateFromDto(updateHabitDto);
