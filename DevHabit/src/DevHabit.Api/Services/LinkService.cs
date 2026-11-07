@@ -11,7 +11,7 @@ public sealed class LinkService(LinkGenerator linkGenerator, IHttpContextAccesso
         return new LinkDto()
         {
             Href = href ?? throw new InvalidOperationException($"Could not generate link for endpoint '{endpointName}'"),
-            Ref = rel,
+            Rel = rel,
             Method = method
         };
     }
