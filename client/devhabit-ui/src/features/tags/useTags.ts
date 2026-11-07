@@ -32,7 +32,9 @@ export function useTags() {
     setError(null);
 
     try {
-      const result = await fetchWithAuth<TagsResponse>(`${API_BASE_URL}/tags`, accessToken, {
+      // the API pages tags with $skip/$top (default $top=10, max 100): ask for the max page,
+      // the tags page and the habit tag picker have no paging UI
+      const result = await fetchWithAuth<TagsResponse>(`${API_BASE_URL}/tags?$top=100`, accessToken, {
         headers: {
           Accept: 'application/vnd.dev-habit.hateoas+json',
         },
