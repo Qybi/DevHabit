@@ -357,7 +357,9 @@ public static class DependencyInjection
     }
 
 
-    // this is per INSTANCE, so in case of more instances, the rate limiter should be configured on the reverse proxy level, other wise each policy is applied PER each instance
+    // this is per INSTANCE, so in case of more instances, the rate limiter should be configured on the reverse proxy level, other wise each policy is applied PER each instance.
+    // quick thought to check later: a good approach would be to have a token quota in the reverse proxy and concurrency on the single instance. Maybe separate policies for each resource / module.
+    // different token weights I guess would make sense for API as a service / product
     public static WebApplicationBuilder AddRateLimiting(this WebApplicationBuilder builder)
     {
         builder.Services.AddRateLimiter(options =>
