@@ -77,9 +77,10 @@ public static class DependencyInjection
                         .Template("application/vnd.dev-habit.hateoas.{version}+json")
                         .Build());
             })
-            .AddMvc();
-
-        builder.Services.AddOpenApi();
+            .AddMvc()
+            // groups endpoints by version: 'v'VVV => v1, v2
+            .AddApiExplorer(options => options.GroupNameFormat = "'v'VVV")
+            .AddOpenApi();
 
         return builder;
     }
