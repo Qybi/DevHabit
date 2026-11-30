@@ -1,10 +1,12 @@
 ﻿using System.Net.Http.Headers;
 using System.Text;
+using System.Threading.RateLimiting;
 using Asp.Versioning;
 using DevHabit.Api.Database;
 using DevHabit.Api.DTOs.Entries;
 using DevHabit.Api.DTOs.Habits;
 using DevHabit.Api.Entities;
+using DevHabit.Api.Extensions;
 using DevHabit.Api.Jobs;
 using DevHabit.Api.Middleware;
 using DevHabit.Api.Services;
@@ -15,8 +17,10 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Formatters;
+using Microsoft.AspNetCore.Mvc.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.Extensions.Http.Resilience;
 using Microsoft.IdentityModel.Tokens;
 using Newtonsoft.Json.Serialization;
 using Npgsql;
@@ -24,6 +28,7 @@ using OpenTelemetry;
 using OpenTelemetry.Metrics;
 using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
+using Polly;
 using Quartz;
 using Refit;
 using Scrima.OData.AspNetCore;
@@ -182,7 +187,13 @@ public static class DependencyInjection
 
         builder.Services.AddScoped<GitHubAccessTokenService>();
         builder.Services.AddTransient<GitHubService>();
+
+        // global httpclient resilience configuration with default settings, custom reference setup on the refit one below
+        // if a global resilience configuration exists IT WILL OVERRIDE CUSTOM ONES, check below how to avoid standard behaviour in custom ones
+        builder.Services.AddHttpClient().ConfigureHttpClientDefaults(config => config.AddStandardResilienceHandler());
+
         builder.Services.AddTransient<RefitGitHubService>();
+
         builder.Services
             .AddHttpClient("github")
             .ConfigureHttpClient(client =>
@@ -195,12 +206,72 @@ public static class DependencyInjection
                 client.DefaultRequestHeaders
                     .Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
             });
+
         builder.Services
+            // Refit custom typed http client
             .AddRefitClient<IGitHubApi>(new RefitSettings()
             {
                 ContentSerializer = new NewtonsoftJsonContentSerializer()
             })
-            .ConfigureHttpClient(client => client.BaseAddress = new Uri("https://api.github.com"));
+            .ConfigureHttpClient(client => client.BaseAddress = new Uri("https://api.github.com"))
+            
+            // adds a delay for test purposes.
+            //.AddHttpMessageHandler<DelayHandler>()
+
+            // this removes any global resilience handler configuration when APIs of this http client are called. Otherwise global pipeline would take over
+            .InternalRemoveAllResilienceHandlers()
+
+            // doc refs for me:
+            // Microsoft intro to resilient apps: https://learn.microsoft.com/en-us/dotnet/core/resilience/?tabs=dotnet-cli
+            // Microsoft key dev patterns in building resilient apps: https://learn.microsoft.com/en-us/dotnet/core/resilience/http-resilience?tabs=dotnet-cli
+            // Milan's article about resilience: https://milanjovanovic.tech/blog/building-resilient-cloud-applications-with-dotnet
+            .AddResilienceHandler("custom", pipeline =>
+            {
+                // ORDER: first strategy added = OUTERMOST wrapper.
+                // request goes in:  TotalTimeout -> Retry -> CircuitBreaker -> AttemptTimeout -> HttpClient
+                // response/exception comes back out in reverse order.
+
+                // TOTAL (global) TIMEOUT - outermost
+                // caps the whole operation: every attempt + every retry delay.
+                // when exceeded, the call is cancelled and throws TimeoutRejectedException.
+                // why: the caller never waits more than 15s, however many retries are left.
+                pipeline.AddTimeout(TimeSpan.FromSeconds(15));
+
+                // RETRY - runs inside the global timeout: retries must complete before it expires.
+                // default ShouldHandle: HttpRequestException, TimeoutRejectedException (from the attempt timeout), 5xx, 408, 429.
+                // honors Retry-After header by default.
+                pipeline.AddRetry(new HttpRetryStrategyOptions()
+                {
+                    // 3 retries = up to 4 attempts total (1 original + 3)
+                    MaxRetryAttempts = 3,
+                    // delay grows each retry (~500ms, ~1s, ~2s) to give a struggling server time to recover
+                    BackoffType = DelayBackoffType.Exponential,
+                    // randomizes delays so many clients don't retry in sync (thundering herd)
+                    UseJitter = true,
+                    // base delay the exponential backoff starts from
+                    Delay = TimeSpan.FromMilliseconds(500)
+                });
+
+                // CIRCUIT BREAKER - inside retry, so it observes and counts EVERY attempt.
+                // when open, requests fail fast (BrokenCircuitException) without hitting the network:
+                // protects the downstream service and spares our threads/sockets.
+                pipeline.AddCircuitBreaker(new HttpCircuitBreakerStrategyOptions()
+                {
+                    // rolling window in which failures are measured
+                    SamplingDuration = TimeSpan.FromSeconds(10),
+                    // opens when >= 90% of calls in the window fail (library default is 0.1)
+                    FailureRatio = 0.9,
+                    // at least 5 calls in the window before the ratio is evaluated (1 failure of 1 call shouldn't trip it)
+                    MinimumThroughput = 5,
+                    // stays open 5s, then half-open: one trial call -> success closes it, failure reopens it
+                    BreakDuration = TimeSpan.FromSeconds(5)
+                });
+
+                // ATTEMPT TIMEOUT - innermost, caps each single HTTP attempt.
+                // why: one hung request shouldn't burn the whole global budget;
+                // its TimeoutRejectedException is caught by the retry strategy, which tries again.
+                pipeline.AddTimeout(TimeSpan.FromSeconds(1));
+            });
 
         builder.Services.Configure<EncryptionOptions>(builder.Configuration.GetSection("Encryption"));
         builder.Services.AddTransient<EncryptionService>();
@@ -279,6 +350,67 @@ public static class DependencyInjection
                     .WithOrigins(corsOptions.AllowedOrigins)
                     .AllowAnyMethod()
                     .AllowAnyHeader();
+            });
+        });
+
+        return builder;
+    }
+
+
+    // this is per INSTANCE, so in case of more instances, the rate limiter should be configured on the reverse proxy level, other wise each policy is applied PER each instance
+    public static WebApplicationBuilder AddRateLimiting(this WebApplicationBuilder builder)
+    {
+        builder.Services.AddRateLimiter(options =>
+        {
+            options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+
+            options.OnRejected = async (context, token) =>
+            {
+                if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out TimeSpan retryAfter))
+                {
+                    context.HttpContext.Response.Headers.RetryAfter = $"{retryAfter.TotalSeconds}";
+
+                    ProblemDetailsFactory problemDetailsFactory = context.HttpContext.RequestServices.GetRequiredService<ProblemDetailsFactory>();
+
+                    Microsoft.AspNetCore.Mvc.ProblemDetails problemDetails = problemDetailsFactory
+                        .CreateProblemDetails(
+                            context.HttpContext,
+                            StatusCodes.Status429TooManyRequests,
+                            "Too many Requests",
+                            detail: $"Too many requests. Please try again after {retryAfter.TotalSeconds} seconds."
+                        );
+
+                    await context.HttpContext.Response.WriteAsJsonAsync(problemDetails, cancellationToken: token);
+                }
+            };
+
+            options.AddPolicy("default", httpContext =>
+            {
+                string identityId = httpContext.User.GetIdentityId() ?? string.Empty;
+
+                if (!string.IsNullOrEmpty(identityId))
+                {
+                    // personal note: each endpoint has a cost of 1 token. Adding a custom DataAnnotation attribute to mark a different endpoint cost + a class that derives from RateLimitPartition.GetTokenBucketLimiter,
+                    // would need an actual true use case to not be considered overengineeing. Unless specs are extremely clear from the start it is not needed, if then benchmarks highlight some kind of wanted or
+                    // unwanted abuse, then it might have sense.
+                    return RateLimitPartition.GetTokenBucketLimiter(identityId, 
+                        _ => new TokenBucketRateLimiterOptions()
+                        {
+                            TokenLimit = 100,
+                            QueueProcessingOrder = QueueProcessingOrder.OldestFirst,
+                            QueueLimit = 5,
+                            ReplenishmentPeriod = TimeSpan.FromMinutes(1),
+                            TokensPerPeriod = 25
+                        });
+                }
+
+                return RateLimitPartition.GetFixedWindowLimiter("anonymous", 
+                    _ => new FixedWindowRateLimiterOptions()
+                    {
+                        PermitLimit = 5,
+                        Window = TimeSpan.FromMinutes(1)
+                    }
+                );
             });
         });
 

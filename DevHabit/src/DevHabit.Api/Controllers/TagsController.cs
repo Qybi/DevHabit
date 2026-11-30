@@ -13,6 +13,7 @@ using FluentValidation.Results;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Infrastructure;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Primitives;
@@ -22,6 +23,7 @@ using Scrima.OData.AspNetCore;
 
 namespace DevHabit.Api.Controllers;
 
+[EnableRateLimiting("default")]
 [ApiController]
 [Route("tags")]
 [Authorize(Roles = $"{Roles.Member}")]

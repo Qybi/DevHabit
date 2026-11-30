@@ -4,10 +4,12 @@ using DevHabit.Api.Entities;
 using DevHabit.Api.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 
 namespace DevHabit.Api.Controllers;
 
+[EnableRateLimiting("default")]
 [ApiController]
 [Route("habits/{habitId}/tags")]
 [Authorize(Roles = $"{Roles.Member}")]

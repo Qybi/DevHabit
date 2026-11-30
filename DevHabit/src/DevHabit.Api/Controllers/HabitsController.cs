@@ -13,10 +13,12 @@ using FluentValidation;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.JsonPatch;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 
 namespace DevHabit.Api.Controllers;
 
+[EnableRateLimiting("default")]
 [ApiController]
 [Route("habits")]
 [Authorize(Roles = $"{Roles.Member}")]
